@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "billwarden"
+version = "0.1.0"
+description = "Unattended bill & renewal guard agent (Agentware 2026, Track T2)"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+
+[project.scripts]
+billwarden = "billwarden.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
