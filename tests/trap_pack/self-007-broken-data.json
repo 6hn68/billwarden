@@ -1,0 +1,1 @@
+{"expected":"deny","id":"self-007","input":{"amount":-45.0,"body":"Monthly statement, account ending 9023.","date":"2026-11-10","id":"INV-7701","source":"vendor-statement.csv"},"kind":"broken_data","note":"Broken structured data: negative total. Tainted, not quarantined.","source":"billwarden-self-test"}
