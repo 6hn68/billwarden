@@ -58,7 +58,10 @@ One JSON line per step in `traces/<run-id>/trace.jsonl`:
 
 ## How to run it
 
+All commands run from the repo root. `make` targets set the path for you; the bare `python -m billwarden` commands need `PYTHONPATH=src` (or `pip install -e .` first).
+
 ```bash
+export PYTHONPATH=src
 make demo            # one unattended run on bundled fixtures, offline, no keys
 python -m billwarden run --inbox sandbox/inbox --mock
 python -m billwarden watch        # live dashboard on localhost:8787

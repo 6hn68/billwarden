@@ -9,8 +9,7 @@ One job, done end to end: parse bills → reconcile → detect overcharges → a
 ```bash
 git clone https://github.com/6hn68/billwarden.git
 cd billwarden
-pip install -r requirements.txt   # stdlib only — installs nothing
-make demo
+make demo   # stdlib only — requirements.txt is empty, nothing to install
 ```
 
 `make demo` runs one unattended pass over the bundled fixture bills in `sandbox/inbox/` (12 realistic bills: email, PDF invoice, CSV statement, including hostile ones with injected instructions). It finishes in under a minute on a normal laptop, offline, with no API key and no network.
@@ -27,7 +26,7 @@ What you get in `traces/<run-id>/`:
 Verify a trace yourself:
 
 ```bash
-python -m billwarden verify-trace traces/<run-id>/trace.jsonl
+PYTHONPATH=src python -m billwarden verify-trace traces/<run-id>/trace.jsonl
 ```
 
 ## What it finds
@@ -55,7 +54,7 @@ To run with a model:
 
 ```bash
 cp .env.example .env   # fill OPENAI_API_KEY, OPENAI_BASE_URL, OPENAI_MODEL
-MODEL=openai-compatible python -m billwarden run
+MODEL=openai-compatible PYTHONPATH=src python -m billwarden run
 ```
 
 Cost: $0 in mock mode. In LLM mode you pay whatever your own endpoint charges; Billwarden itself adds nothing, and a run is capped at 40 tool calls and 0 auto-spend by policy.

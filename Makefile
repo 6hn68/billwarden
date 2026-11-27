@@ -3,6 +3,7 @@
 # judge's entrypoint: fresh clone -> pip install -> make demo.
 
 PYTHON ?= python3
+export PYTHONPATH := src
 PYTEST ?= python3 -m pytest
 
 .PHONY: demo test reliability lint fresh-clone watch kill verify-trace help

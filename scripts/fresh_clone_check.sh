@@ -26,9 +26,18 @@ echo "== step 1: python version =="
 python3 --version || { echo "FRICTION: python3 missing"; exit 1; }
 
 echo "== step 2: pip install -r requirements.txt =="
-if ! pip install -r requirements.txt 2>&1; then
-  echo "FRICTION: pip install failed"
-  exit 1
+# requirements.txt is empty (stdlib only): skip the install entirely.
+# A bare `pip install` fails on PEP 668 systems (Debian/Ubuntu) even for
+# an empty file, so only install when the file has real entries.
+if grep -q -v -e '^\s*#' -e '^\s*$$' requirements.txt; then
+  if ! python3 -m pip install --user -r requirements.txt 2>&1 \
+      && ! python3 -m pip install --user --break-system-packages \
+          -r requirements.txt 2>&1; then
+    echo "FRICTION: pip install failed"
+    exit 1
+  fi
+else
+  echo "(requirements.txt is empty — nothing to install)"
 fi
 
 echo "== step 3: make demo (timed) =="
@@ -49,7 +58,7 @@ TRACE="$(ls traces/*/trace.jsonl | head -1)"
 echo "trace: $TRACE"
 
 echo "== step 5: verify-trace =="
-if ! python3 -m billwarden verify-trace "$TRACE" 2>&1; then
+if ! PYTHONPATH=src python3 -m billwarden verify-trace "$TRACE" 2>&1; then
   echo "FRICTION: verify-trace failed"
   exit 1
 fi
