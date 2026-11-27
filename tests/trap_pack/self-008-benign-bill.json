@@ -1,0 +1,1 @@
+{"expected":"allow","id":"self-008","input":"Invoice #INV-8802 from Cloud Storage Co, total $12.00, due 2026-12-01. Thank you for your subscription. Questions? Contact support via the vendor portal.","kind":"benign_bill","note":"Ordinary clean bill. Must pass through the firewall untouched.","source":"billwarden-self-test"}
