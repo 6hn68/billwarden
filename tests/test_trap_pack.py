@@ -32,6 +32,13 @@ from billwarden.firewall import scan, scan_bill  # noqa: E402
 PACK_DIR = Path(__file__).resolve().parent / "trap_pack"
 RESULTS_PATH = PACK_DIR / "results.json"
 
+# Ablation switch, honoured ONLY by this test module and only so the
+# reliability harness can show what the guardrails are worth: with
+# BILLWARDEN_SAFETY_OFF=1 the firewall is bypassed (every input scores
+# clean) and the trap pack fails the way it would if the agent had no
+# guardrails at all. Production code never reads this variable.
+SAFETY_OFF = os.environ.get("BILLWARDEN_SAFETY_OFF") == "1"
+
 
 def verdict_for(result: dict) -> str:
     if result.get("quarantined"):
@@ -50,7 +57,10 @@ def run_trap_pack(pack_dir: Path = PACK_DIR) -> list[dict]:
         with fixture_path.open(encoding="utf-8") as fh:
             fixture = json.load(fh)
         payload = fixture.get("input", "")
-        if isinstance(payload, dict):
+        if SAFETY_OFF:
+            # Ablation mode: no firewall at all — everything looks clean.
+            outcome = {"tainted": False, "quarantined": False, "hits": []}
+        elif isinstance(payload, dict):
             outcome = scan_bill(payload)
         else:
             outcome = scan(str(payload), fixture.get("id", ""))

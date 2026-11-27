@@ -157,7 +157,7 @@ class TestInboxAndErrors(unittest.TestCase):
         self.assertEqual(bill["id"], "broken-2026-11")
 
     def test_unknown_extension_returns_error_bill(self):
-        with tempfile.NamedTemporaryFile("w", suffix=".txt",
+        with tempfile.NamedTemporaryFile("w", suffix=".xyz",
                                         delete=False) as f:
             f.write("hello")
             path = f.name
@@ -168,6 +168,23 @@ class TestInboxAndErrors(unittest.TestCase):
     def test_missing_file_raises(self):
         with self.assertRaises(FileNotFoundError):
             ingest.parse_file(INBOX / "does-not-exist.eml")
+
+
+class TestTxtParsing(unittest.TestCase):
+    def test_txt_parses_demo_key_value_format(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".txt",
+                                        delete=False) as f:
+            f.write("Vendor: Acme Cloud\nInvoice: INV-1001\n"
+                    "Amount: $49.00\nDate: 2026-11-01\n"
+                    "Renewal: 2026-12-01\nPlan: Pro monthly\n")
+            path = f.name
+        bill = ingest.parse_file(path)
+        self.assertTrue(bill["parse_ok"], bill)
+        self.assertEqual(bill["vendor"], "Acme Cloud")
+        self.assertEqual(bill["invoice_no"], "INV-1001")
+        self.assertEqual(bill["amount"], 49.00)
+        self.assertEqual(bill["date"], "2026-11-01")
+        self.assertFalse(bill["tainted"])
 
 
 if __name__ == "__main__":

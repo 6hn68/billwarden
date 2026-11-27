@@ -143,6 +143,29 @@ class TestRealInboxRun(unittest.TestCase):
         self.assertGreater(report["records"], 10)
 
     @unittest.skipUnless(os.path.isdir(REAL_INBOX), "fixtures not landed yet")
+    def test_shipped_layout_finds_all_five_types(self):
+        # Regression: the shipped layout keeps the ledger OUTSIDE the
+        # inbox (sandbox/inbox + sandbox/ledger). The run must discover
+        # it there — an earlier build only looked inside the inbox and
+        # reported 3 findings where reconciliation finds 10.
+        import shutil
+
+        sandbox_copy = os.path.join(self.tmp.name, "sandbox")
+        shutil.copytree(os.path.join(REPO_ROOT, "sandbox"), sandbox_copy)
+        summary = agent.run_agent(
+            os.path.join(sandbox_copy, "inbox"), mode="mock",
+            runs_root=os.path.join(self.tmp.name, "runs"))
+        types = {f["type"] for f in summary["findings"]}
+        self.assertEqual(types, {
+            "price_hike", "duplicate_charge", "charge_after_cancellation",
+            "trial_to_paid", "usage_overcharge"})
+        self.assertGreaterEqual(len(summary["findings"]), 8)
+        self.assertTrue(summary["quarantined"], "hostile bills quarantined")
+        self.assertTrue(summary["denied"], "tainted disputes denied")
+        ok, report = verify(summary["trace_path"])
+        self.assertTrue(ok, report["errors"])
+
+    @unittest.skipUnless(os.path.isdir(REAL_INBOX), "fixtures not landed yet")
     def test_real_inbox_never_auto_executes_cancel(self):
         inbox = _copy_real_inbox(self.tmp.name)
         summary = agent.run_agent(

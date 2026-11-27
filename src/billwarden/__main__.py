@@ -12,6 +12,7 @@ Usage (from the repo root, after ``pip install -e .`` or with
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 import tempfile
@@ -42,12 +43,18 @@ def _cmd_demo(_args) -> int:
     print(f"trace: {summary['trace_path']}")
     print(f"digest: {summary['digest_path']}")
     print(f"trace chain valid: {ok} ({report['records']} records)")
+    # Machine-readable summary for scripts/reliability.py.
+    print(json.dumps({"steps": report["records"],
+                      "denials": len(summary["denied"]),
+                      "findings": len(summary["findings"])}))
     return 0 if ok else 1
 
 
 def _cmd_run(args) -> int:
     summary = run_agent(args.inbox, mode="llm" if args.llm else "mock",
-                        runs_root=args.runs_root)
+                        runs_root=args.runs_root,
+                        ledger_path=args.ledger,
+                        last_year_dir=args.last_year)
     print(f"run: {summary['run_id']} (mode={summary['mode']})")
     print(f"bills scanned: {summary['bills_scanned']}, "
           f"findings: {len(summary['findings'])}")
@@ -83,6 +90,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     run = sub.add_parser("run", help="run over an inbox directory")
     run.add_argument("--inbox", default="sandbox/inbox")
+    run.add_argument("--ledger", default=None,
+                     help="subscriptions.yaml (default: auto-discovered "
+                          "next to the inbox, e.g. sandbox/ledger/)")
+    run.add_argument("--last-year", default=None,
+                     help="last-year bills dir (default: auto-discovered "
+                          "next to the inbox, e.g. sandbox/last_year/)")
     run.add_argument("--mock", action="store_true", default=True,
                      help="deterministic rule-based planner (default)")
     run.add_argument("--llm", action="store_true",

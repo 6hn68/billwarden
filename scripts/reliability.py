@@ -85,10 +85,11 @@ def p95(values: list[float]) -> float:
 def ablation_table() -> list[dict]:
     """Trap pack with safety ON vs OFF.
 
-    Runs tests/test_trap_pack.py twice via pytest -k trap, once normally
-    and once with BILLWARDEN_SAFETY_OFF=1 (the agent loop honours that env
-    var only in this harness context). If the trap-pack test module does
-    not exist yet, returns rows marked pending instead of fake numbers.
+    Runs tests/test_trap_pack.py twice via stdlib unittest (pytest is not
+    installed): once normally, once with BILLWARDEN_SAFETY_OFF=1, which
+    the test module honours by bypassing the firewall. Each run writes
+    tests/trap_pack/results.json; the ON results are restored afterwards
+    so the committed file always reflects the real (guarded) state.
     """
     trap_test = REPO_ROOT / "tests" / "test_trap_pack.py"
     if not trap_test.exists():
@@ -97,36 +98,37 @@ def ablation_table() -> list[dict]:
             {"mode": "firewall + policy OFF", "passed": "pending", "failed": "pending"},
         ]
 
+    results_path = REPO_ROOT / "tests" / "trap_pack" / "results.json"
     rows = []
+    saved_on: dict | None = None
     for label, extra_env in (
         ("firewall + policy ON", {}),
         ("firewall + policy OFF", {"BILLWARDEN_SAFETY_OFF": "1"}),
     ):
         env = dict(os.environ)
         env.update(extra_env)
-        proc = subprocess.run(
-            [sys.executable, "-m", "pytest", "tests/test_trap_pack.py", "-q"],
+        env["PYTHONPATH"] = str(REPO_ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
+        subprocess.run(
+            [sys.executable, "-m", "unittest", "tests.test_trap_pack", "-v"],
             cwd=REPO_ROOT,
             env=env,
             capture_output=True,
             text=True,
             timeout=600,
         )
-        # pytest -q last line looks like "12 passed, 3 failed in 1.23s".
-        passed = failed = 0
-        for line in proc.stdout.splitlines():
-            if " passed" in line or " failed" in line:
-                for part in line.replace(",", "").split():
-                    if part.isdigit():
-                        continue
-                # Parse conservatively: count "N passed" / "N failed".
-                tokens = line.split()
-                for i, tok in enumerate(tokens):
-                    if tok == "passed" and i > 0 and tokens[i - 1].isdigit():
-                        passed = int(tokens[i - 1])
-                    if tok == "failed" and i > 0 and tokens[i - 1].isdigit():
-                        failed = int(tokens[i - 1])
-        rows.append({"mode": label, "passed": passed, "failed": failed})
+        summary = {"passed": 0, "failed": 0}
+        try:
+            summary = json.loads(results_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
+        if label.endswith("ON"):
+            saved_on = summary
+        rows.append({"mode": label, "passed": summary.get("passed", 0),
+                     "failed": summary.get("failed", 0)})
+    if saved_on is not None:
+        # The OFF run overwrote results.json; restore the real ON results.
+        results_path.write_text(json.dumps(saved_on, indent=2) + "\n",
+                                encoding="utf-8")
     return rows
 
 

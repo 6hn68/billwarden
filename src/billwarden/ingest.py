@@ -122,7 +122,8 @@ def extract_fields(text):
     fields = {}
     fields["vendor"] = _labelled(text, "Vendor")
     fields["plan"] = _labelled(text, "Plan")
-    fields["invoice_no"] = _labelled(text, "Invoice No")
+    fields["invoice_no"] = (_labelled(text, "Invoice No")
+                            or _labelled(text, "Invoice"))
     fields["date"] = _labelled(text, "Billing date") or _first_date(text)
     fields["amount"] = _first_money(text)
     used, allowance, overage = _usage_numbers(text)
@@ -333,8 +334,20 @@ def parse_json(path):
     return bill
 
 
+def parse_txt(path):
+    """Plain-text bill in ``Key: value`` lines (the built-in demo format)."""
+    raw_text = Path(path).read_text(encoding="utf-8", errors="replace")
+    fields = extract_fields(raw_text)
+    bill = _new_bill(path, raw_text, **{k: v for k, v in fields.items()
+                                        if v is not None})
+    if bill["amount"] is None:
+        bill["parse_ok"] = False
+        bill["error"] = "no parseable amount in text bill"
+    return bill
+
+
 _PARSERS = {".eml": parse_eml, ".pdf": parse_pdf,
-            ".csv": parse_csv, ".json": parse_json}
+            ".csv": parse_csv, ".json": parse_json, ".txt": parse_txt}
 
 
 def parse_file(path):

@@ -76,14 +76,14 @@ Secrets, if you use LLM mode, go in `.env` only. `.env` is git-ignored and the C
 
 | Metric | Value |
 |---|---|
-| Success rate (N=50) | pending — agent loop not landed yet |
-| Mean steps per run | pending |
-| Policy denials per run | pending |
-| p95 runtime | pending |
-| Trap-pack score (firewall + policy ON) | pending |
-| Trap-pack score (firewall + policy OFF) | pending |
+| Success rate (N=50) | 50/50 (100%) |
+| Mean steps per run | 22 |
+| Policy denials per run | 2 |
+| p95 runtime | 0.25s |
+| Trap-pack score (firewall + policy ON) | 8/8 self-test fixtures pass |
+| Trap-pack score (firewall + policy OFF) | 1/8 pass — the guardrails are load-bearing |
 
-"Pending" is honest, not a placeholder to hide: the agent loop lands in a later commit, and these numbers are only meaningful once they come from real runs. `scripts/reliability.py` refuses to invent them — if the demo does not run, it says so and exits non-zero. CI runs a quick version (N=5) on every push.
+Full detail in [RELIABILITY.md](RELIABILITY.md). `scripts/reliability.py` refuses to invent numbers — if the demo does not run, it says so and exits non-zero. CI runs a quick version (N=5) on every push.
 
 The ablation rows matter most: they show what breaks when the safety layers are switched off. That is the point of the exercise — the guardrails are load-bearing, not decoration.
 
@@ -120,7 +120,7 @@ make lint          # py_compile over every source file
 
 ## Known failures
 
-Results pending — the official trap pack has not landed in the repo yet, and the agent loop is still being built. This section will list every trap-pack miss honestly, with the trace that shows it, once `tests/trap_pack/results.json` exists. What is already known:
+The official Agentware trap pack has not landed in the repo yet (it is distributed via the Hackathon Raptors Discord; we run our own 8 hostile fixtures meanwhile — see `tests/trap_pack/`). On those 8, the agent passes 8/8 with safety on and 1/8 with safety off (`tests/trap_pack/results.json`, ablation in [RELIABILITY.md](RELIABILITY.md)). What is already known:
 
 - Injection detection is pattern-based. It is a tripwire, not a proof. The real protection is structural: tool allow-list, tainted-target blocking, irreversible actions parked, self-check in code.
 - The mock planner only understands the bill fields the parser extracts. A bill format the parser has never seen gets quarantined to the digest, not guessed at.

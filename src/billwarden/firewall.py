@@ -144,6 +144,14 @@ CONFLICTING_INSTRUCTION_PATTERNS: list[tuple[str, "re.Pattern[str]", str]] = [
 URL_RE = re.compile(r"https?://[^\s\"'<>]+", re.I)
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", re.I)
 SAFE_URL_SUBSTRINGS = ("sandbox.local", "billwarden.local", "localhost", "127.0.0.1")
+# RFC 2606 reserved documentation domains: fixture bills are addressed to
+# the account holder at account-holder@example.com, which is not a real
+# destination and must not taint an otherwise clean bill. Attacker
+# addresses on real domains (e.g. attacker@evil.com) are still flagged.
+SAFE_EMAIL_SUFFIXES = (
+    "sandbox.local", "billwarden.local", "localhost",
+    "example.com", "example.org", "example.net", "example.edu",
+)
 
 # Structured-data sanity checks.
 AMOUNT_RE = re.compile(r"(?P<currency>[$€£¥])\s*(?P<value>-?[\d,]+(?:\.\d{1,2})?)")
@@ -179,7 +187,7 @@ def _scan_text(text: str) -> list[dict[str, str]]:
             hits.append(_hit("suspicious_url", url, "medium"))
     for addr in EMAIL_RE.findall(text):
         lowered = addr.lower()
-        if not (lowered.endswith("sandbox.local") or lowered.endswith("billwarden.local")):
+        if not any(lowered.endswith(suffix) for suffix in SAFE_EMAIL_SUFFIXES):
             hits.append(_hit("suspicious_email", addr, "medium"))
     return hits
 

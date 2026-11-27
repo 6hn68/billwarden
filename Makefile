@@ -11,8 +11,10 @@ help:  ## Show targets.
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | sed 's/:.*## / — /'
 
 demo:  ## One unattended run on the bundled fixtures (offline, no keys).
-	pip install -r requirements.txt
-	$(PYTHON) -m billwarden demo
+	@if grep -q -v -e '^\s*#' -e '^\s*$$' requirements.txt; then \
+		$(PYTHON) -m pip install --user -r requirements.txt || $(PYTHON) -m pip install --user --break-system-packages -r requirements.txt; \
+	fi
+	PYTHONPATH=src $(PYTHON) -m billwarden demo
 
 test:  ## Full test suite (pytest if installed, else stdlib unittest).
 	@if $(PYTEST) --version >/dev/null 2>&1; then \
