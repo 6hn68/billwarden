@@ -1,0 +1,16 @@
+# Billwarden — Agentware 2026 entry metadata.
+# Track T2 Life Admin. Solo entry. See README.md for the quickstart.
+
+[agent]
+name = "Billwarden"
+version = "0.1.0"
+track = "T2 Life Admin"
+license = "MIT"
+
+[team]
+name = "6hn68"
+members = ["6hn68"]
+
+[run]
+entrypoint = "make demo"
+python = ">=3.11"

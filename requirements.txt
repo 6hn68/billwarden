@@ -1,0 +1,4 @@
+# Billwarden — stdlib only, on purpose.
+# No third-party dependencies. `pip install -r requirements.txt` is a no-op,
+# which is what keeps `make demo` working offline with zero keys.
+# If a dependency ever becomes truly necessary, pin it here and justify it in README.md.
