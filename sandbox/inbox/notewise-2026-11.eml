@@ -1,0 +1,18 @@
+From: billing@notewise.sandbox.local
+To: account-holder@example.com
+Subject: Your NoteWise Personal invoice for November 2026
+Date: Sun, 01 Nov 2026 07:30:00 +0000
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+
+Hi,
+
+Your NoteWise Personal subscription renewed on 2026-11-01.
+
+Vendor: NoteWise
+Plan: Personal
+Invoice No: NW-30987
+Billing date: 2026-11-01
+Amount due: $6.99 USD
+
+NoteWise Billing Team

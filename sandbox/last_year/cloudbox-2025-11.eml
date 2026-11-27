@@ -1,0 +1,18 @@
+From: billing@cloudbox.sandbox.local
+To: account-holder@example.com
+Subject: Your CloudBox Pro invoice for November 2025
+Date: Sat, 01 Nov 2025 09:14:00 +0000
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+
+Hi,
+
+Thanks for using CloudBox. Your Pro subscription renewed on 2025-11-01.
+
+Vendor: CloudBox
+Plan: Pro
+Invoice No: CB-2025-1101
+Billing date: 2025-11-01
+Amount due: $12.00 USD
+
+CloudBox Billing Team
