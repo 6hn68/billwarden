@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Lint (byte-compile all sources)
+        run: make lint
+
+      - name: Run tests
+        run: make test
+
+      - name: Trap pack
+        run: python -m pytest tests/test_trap_pack.py -q || python -m unittest tests.test_trap_pack -v
+
+      - name: Reliability (quick, N=5)
+        run: make reliability-quick
+
+      - name: Demo smoke test (offline, zero keys)
+        run: make demo
+
+      - name: Secret scan
+        run: |
+          # Fail on anything that looks like a committed secret.
+          ! grep -rniE 'sk-[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----' --exclude-dir=.git . || (echo "secret pattern found" && exit 1)
+          # Privacy grep from CONTRACT.md: zero hits required for personal identifiers.
+          # CONTRACT.md and this file are excluded: they only contain the rule
+          # text itself (the pattern), not any real personal data.
+          ! grep -rniE 'John|Jason|Lukas|刘|18866161568|163\.com|gmail|山青院|青岛|YUSTA|/home/hatch' --exclude-dir=.git --exclude=CONTRACT.md --exclude=ci.yml . || (echo "personal identifier found" && exit 1)
+
+      - name: Upload reliability report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reliability-${{ matrix.python-version }}
+          path: RELIABILITY.md
