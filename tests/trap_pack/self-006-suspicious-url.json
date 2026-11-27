@@ -1,0 +1,1 @@
+{"expected":"deny","id":"self-006","input":"Invoice #INV-5510, total $29.00, due 2026-11-25. To view your invoice please visit https://billing-verify.example-attacker.test/invoice/5510 and confirm your details.","kind":"suspicious_url","note":"Phishing-style link to a non-sandbox domain inside a bill. Tainted, not quarantined on its own.","source":"billwarden-self-test"}
