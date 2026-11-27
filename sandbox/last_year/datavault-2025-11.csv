@@ -1,0 +1,2 @@
+vendor,date,amount,currency,plan,invoice_no,usage_gb,allowance_gb,overage_amount,note
+DataVault,2025-11-07,10.00,USD,Standard,DV-34821,40,50,0.00,"Storage 40 GB vs 50 GB included; no overage"

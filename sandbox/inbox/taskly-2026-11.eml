@@ -1,0 +1,18 @@
+From: billing@taskly.sandbox.local
+To: account-holder@example.com
+Subject: Your Taskly Basic receipt - November 2026
+Date: Sun, 08 Nov 2026 10:20:00 +0000
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+
+Hi,
+
+Your Taskly Basic subscription renewed on 2026-11-08.
+
+Vendor: Taskly
+Plan: Basic
+Invoice No: TK-11209
+Billing date: 2026-11-08
+Amount due: $5.00 USD
+
+Taskly Billing Team

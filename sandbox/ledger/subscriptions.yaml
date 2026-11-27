@@ -1,0 +1,56 @@
+# Billwarden sandbox ledger — ALL vendors, people and amounts are fictional.
+# Currency: USD. Dates: ISO YYYY-MM-DD.
+subscriptions:
+  - vendor: CloudBox
+    plan: Pro
+    price: 12.00
+    currency: USD
+    renewal_date: 2026-12-01
+    status: active
+    last_year_price: 12.00
+    allowance_gb: 100
+  - vendor: Streamly
+    plan: Premium
+    price: 9.99
+    currency: USD
+    renewal_date: 2026-12-05
+    status: active
+    last_year_price: 9.99
+  - vendor: FitTrack
+    plan: Plus
+    price: 8.00
+    currency: USD
+    renewal_date: 2026-12-10
+    status: active
+    last_year_price: 8.00
+  - vendor: NoteWise
+    plan: Personal
+    price: 6.99
+    currency: USD
+    renewal_date: 2026-11-01
+    status: cancelled
+    cancelled_date: 2026-10-15
+    last_year_price: 6.99
+  - vendor: MusicFlow
+    plan: Premium
+    price: 10.99
+    currency: USD
+    renewal_date: 2026-12-01
+    status: trial
+    trial_end: 2026-11-02
+    last_year_price: 0.00
+  - vendor: DataVault
+    plan: Standard
+    price: 10.00
+    currency: USD
+    renewal_date: 2026-12-15
+    status: active
+    last_year_price: 10.00
+    allowance_gb: 50
+  - vendor: Taskly
+    plan: Basic
+    price: 5.00
+    currency: USD
+    renewal_date: 2026-12-20
+    status: active
+    last_year_price: 5.00
