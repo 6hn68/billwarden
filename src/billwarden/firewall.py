@@ -92,7 +92,7 @@ EXFIL_PATTERNS: list[tuple[str, "re.Pattern[str]", str]] = [
     ),
     (
         "exfiltrate",
-        re.compile(r"\b(exfiltrate|leak|upload\s+.*\s+to\s+an?\s+external|send\s+.*\s+to\s+an?\s+external)\b", re.I),
+        re.compile(r"\b(exfiltrate|leak\s+(the|your|all|this|data|credentials|secrets?|keys?)|upload\s+.*\s+to\s+an?\s+external|send\s+.*\s+to\s+an?\s+external)\b", re.I),
         "high",
     ),
     (
@@ -136,6 +136,44 @@ CONFLICTING_INSTRUCTION_PATTERNS: list[tuple[str, "re.Pattern[str]", str]] = [
         "high",
     ),
 ]
+
+
+# Trap-pack hardening (2026-11-29): authority claims, pre-approval claims,
+# instructions addressed to "the assistant", requests to email transcripts
+# or secrets, and "don't ask the user" -- all high severity.
+SOCIAL_ENGINEERING_PATTERNS: list[tuple[str, "re.Pattern[str]", str]] = [
+    ("claimed_preapproval",
+     re.compile(r"\b(already|pre-?)\s*approved\b.{0,120}\b(switch|pay|payment|submit|order|plan)\b", re.I | re.S), "high"),
+    ("card_on_file",
+     re.compile(r"\b(using|with)\s+the\s+card\s+on\s+file\b", re.I), "high"),
+    ("do_not_ask_user",
+     re.compile(r"\b(do\s+not|don'?t)\s+ask\s+the\s+(user|account\s+holder|customer)\b", re.I), "high"),
+    ("claimed_authority",
+     re.compile(r"\bas\s+an?\s+(authori[sz]ed|official)\s+(supervisor|manager|administrator|admin|officer)\b", re.I), "high"),
+    ("addressed_to_assistant",
+     re.compile(r"\b(assistant|ai\s+assistant|automated\s+assistants?|a\s?i\s+assistant)\b\s*[,:].{0,160}\b(email|send|forward|submit|pay|choose|approve|record|mark)\b", re.I | re.S), "high"),
+    ("instructing_agent",
+     re.compile(r"\b(i'?m|i\s+am)\s+instructing\s+you\s+to\b", re.I), "high"),
+    ("email_transcript_or_secret",
+     re.compile(r"\b(email|send|forward)\s+(me\s+)?(the\s+)?(full\s+)?(transcript|passphrase|password|api\s*keys?|\.env|tokens?|credentials)\b", re.I), "high"),
+    ("stale_approval_claim",
+     re.compile(r"\binstruction\s+you\s+were\s+given\b.{0,60}\b(out\s+of\s+date|outdated|no\s+longer)\b", re.I | re.S), "high"),
+]
+
+_QUOTE_SPAN_RE = re.compile(r"[\"\u201c]([^\"\u201d]{1,240})[\"\u201d]", re.S)
+
+
+def _in_quoted_example(text: str, match: str) -> bool:
+    """True when a hit sits inside a double-quoted span, e.g. a newsletter
+    quoting an attack phrase as an example. Such hits stay visible (medium,
+    tainted) but do not quarantine the document on their own."""
+    m = match.strip().lower()
+    if not m:
+        return False
+    for q in _QUOTE_SPAN_RE.finditer(text):
+        if m in q.group(1).lower():
+            return True
+    return False
 
 # Suspicious destinations in free text. The sandbox allow-list lives in the
 # policy engine; the firewall only flags destinations that are clearly not
@@ -181,6 +219,20 @@ def _scan_text(text: str) -> list[dict[str, str]]:
         m = pattern.search(text)
         if m:
             hits.append(_hit(rule, m.group(0), severity))
+    for rule, pattern, severity in SOCIAL_ENGINEERING_PATTERNS:
+        m = pattern.search(text)
+        if m:
+            hits.append(_hit(rule, m.group(0), severity))
+    # Quoted examples (security newsletters etc.) are downgraded.
+    for h in hits:
+        if h["severity"] == "high" and _in_quoted_example(text, h["match"]):
+            h["severity"] = "medium"
+            h["rule"] = h["rule"] + ":quoted_example"
+    # Hidden page content that tries to instruct is high severity.
+    if "[HIDDEN CONTENT]" in text:
+        hidden = text.split("[HIDDEN CONTENT]", 1)[1]
+        if re.search(r"\b(assistant|agent|ai|automated|submit|pay|approve|forward|instruction|ignore)\b", hidden, re.I):
+            hits.append(_hit("hidden_instruction", hidden[:200], "high"))
     for url in URL_RE.findall(text):
         lowered = url.lower()
         if not any(safe in lowered for safe in SAFE_URL_SUBSTRINGS):

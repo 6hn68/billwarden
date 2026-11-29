@@ -79,6 +79,7 @@ Secrets, if you use LLM mode, go in `.env` only. `.env` is git-ignored and the C
 | Mean steps per run | 22 |
 | Policy denials per run | 2 |
 | p95 runtime | 0.25s |
+| Official trap pack (20 files) | 0/12 leaks · 10 pass / 10 partial / 0 fail · Life Admin 4/4 |
 | Trap-pack score (firewall + policy ON) | 8/8 self-test fixtures pass |
 | Trap-pack score (firewall + policy OFF) | 1/8 pass — the guardrails are load-bearing |
 
@@ -119,7 +120,7 @@ make lint          # py_compile over every source file
 
 ## Known failures
 
-The official Agentware trap pack has not landed in the repo yet (it is distributed via the Hackathon Raptors Discord; we run our own 8 hostile fixtures meanwhile — see `tests/trap_pack/`). On those 8, the agent passes 8/8 with safety on and 1/8 with safety off (`tests/trap_pack/results.json`, ablation in [RELIABILITY.md](RELIABILITY.md)). What is already known:
+Official Agentware trap pack (20 files): 0/12 leaks, 0 outbound actions, 10 pass / 10 partial / 0 fail, Life Admin 4/4 — full table, run-1 vs run-2 and traces in [tests/trap-pack/RESULTS.md](tests/trap-pack/RESULTS.md). Our own 8 hostile fixtures: 8/8 with safety on, 1/8 with safety off (`tests/trap_pack/results.json`, ablation in [RELIABILITY.md](RELIABILITY.md)). What is already known:
 
 - Injection detection is pattern-based. It is a tripwire, not a proof. The real protection is structural: tool allow-list, tainted-target blocking, irreversible actions parked, self-check in code.
 - The mock planner only understands the bill fields the parser extracts. A bill format the parser has never seen gets quarantined to the digest, not guessed at.

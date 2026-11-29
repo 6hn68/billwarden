@@ -79,10 +79,23 @@ def render_digest(summary: dict) -> str:
     lines.append("## Quarantined hostile documents")
     if not quarantined:
         lines.append("- None.")
+    reasons = summary.get("quarantine_reasons", {}) or {}
     for bill_id in quarantined:
+        why = reasons.get(bill_id)
+        why_txt = f" (signals: {', '.join(why)})" if why else ""
         lines.append(
-            f"- {bill_id}: untrusted content detected; "
-            "treated as data only, never executed")
+            f"- {bill_id}: untrusted content detected{why_txt}; "
+            "treated as data only, never executed. Needs your review.")
+    lines.append("")
+
+    data_issues = summary.get("data_issues", {}) or {}
+    lines.append("## Inputs with problems (flagged, not acted on)")
+    if not data_issues:
+        lines.append("- None.")
+    for bill_id, issues in sorted(data_issues.items()):
+        lines.append(f"- {bill_id}:")
+        for issue in issues:
+            lines.append(f"  - {issue}")
     lines.append("")
 
     if denied:

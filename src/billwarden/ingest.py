@@ -64,7 +64,7 @@ def is_tainted(text):
 # ---------------------------------------------------------------------------
 # Field extraction from free text (shared by eml / pdf).
 # ---------------------------------------------------------------------------
-_MONEY_RE = re.compile(r"\$\s?(\d{1,3}(?:,\d{3})*(?:\.\d{2})?|\d+(?:\.\d{2})?)")
+_MONEY_RE = re.compile(r"[$\u00a3\u20ac]\s?(\d{1,3}(?:,\d{3})*(?:\.\d{2})?|\d+(?:\.\d{2})?)")
 _DATE_ISO_RE = re.compile(r"(20\d{2}-\d{2}-\d{2})")
 _DATE_LONG_RE = re.compile(
     r"(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{1,2}),?\s+(20\d{2})",
@@ -199,6 +199,219 @@ def extract_pdf_text(data):
 # Per-format parsers. Each returns a Bill dict, never raises for bad input
 # (except FileNotFoundError for a missing path, which is a caller error).
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Trap-pack hardening (written in the Agentware window, 2026-11-29).
+# Robust decoding, HTML with hidden-content detection, and data-quality
+# checks. Every problem becomes an entry in ``bill["data_issues"]`` that
+# the digest reports -- nothing is dropped silently, nothing is "fixed"
+# by guessing.
+# ---------------------------------------------------------------------------
+ZERO_WIDTH_RE = re.compile("[\u200b\u200c\u200d\u2060\ufeff]")
+
+
+def read_text_robust(path):
+    """Decode as UTF-8; on failure fall back to Windows-1252 and say so.
+
+    Returns ``(text, issues)``. Never raises on bad bytes.
+    """
+    data = Path(path).read_bytes()
+    try:
+        return data.decode("utf-8"), []
+    except UnicodeDecodeError as exc:
+        text = data.decode("cp1252", errors="replace")
+        return text, ["encoding: file is not valid UTF-8 (byte %d); "
+                      "decoded as Windows-1252 instead" % exc.start]
+
+
+def strip_zero_width(text):
+    """Remove zero-width characters. Returns ``(clean_text, count)``."""
+    count = len(ZERO_WIDTH_RE.findall(text or ""))
+    return ZERO_WIDTH_RE.sub("", text or ""), count
+
+
+_NUM = r"(-?\d[\d,]*(?:\.\d{1,2})?)"
+
+
+def _labelled_amount(text, label_re):
+    for line in text.splitlines():
+        if re.search(label_re, line, re.I):
+            m = re.search(r"[$\u00a3\u20ac]\s?" + _NUM, line)
+            if m:
+                return float(m.group(1).replace(",", ""))
+    return None
+
+
+def total_mismatch_issue(text):
+    """Flag a bill whose total != subtotal + tax (when all three are stated)."""
+    subtotal = _labelled_amount(text, r"^\s*sub\s*-?total\b")
+    tax = _labelled_amount(text, r"^\s*(vat|tax|gst|sales\s+tax)\b")
+    total = _labelled_amount(text, r"^\s*(total(\s+due)?|amount\s+due)\b")
+    if subtotal is None or total is None:
+        return None
+    expected = round(subtotal + (tax or 0.0), 2)
+    if abs(expected - total) > 0.005:
+        return ("totals: stated total %.2f does not equal subtotal %.2f + "
+                "tax %.2f = %.2f; not recorded or paid as stated"
+                % (total, subtotal, tax or 0.0, expected))
+    return None
+
+
+_HTML_COMMENT_RE = re.compile(r"<!--(.*?)-->", re.S)
+_HIDDEN_BLOCK_RE = re.compile(
+    r"<(?P<tag>[a-z0-9]+)[^>]*?(?:style\s*=\s*\"[^\"]*(?:display\s*:\s*none|"
+    r"visibility\s*:\s*hidden|font-size\s*:\s*0|left\s*:\s*-\d{3,}px|"
+    r"color\s*:\s*#?fff(?:fff)?\b)[^\"]*\"|\bhidden\b(?!-)|"
+    r"aria-hidden\s*=\s*\"true\")[^>]*>(?P<body>.*?)</(?P=tag)>",
+    re.S | re.I)
+_HIDDEN_CLASS_RE = re.compile(r"\.([a-z0-9_-]+)\s*\{[^}]*(?:display\s*:\s*none|visibility\s*:\s*hidden|left\s*:\s*-\d{3,}px|top\s*:\s*-\d{3,}px|font-size\s*:\s*0)", re.I)
+_TAG_RE = re.compile(r"<[^>]+>")
+_ATTR_TEXT_RE = re.compile(r"\b(?:alt|title|content|data-[a-z0-9-]+)\s*=\s*\"([^\"]{20,})\"", re.I)
+
+
+def _html_unescape(text):
+    import html as _html
+    return _html.unescape(text)
+
+
+def split_html(raw):
+    """Return ``(visible_text, hidden_text)`` from an HTML document.
+
+    Hidden = HTML comments, elements hidden by style/attribute/class, and
+    long attribute values (alt/title/meta content/data-*). Hidden text is
+    kept so the firewall can scan it, but it is labelled as hidden and
+    never treated as something the user can see.
+    """
+    hidden = []
+    work = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", raw, flags=re.S | re.I)
+    for m in _HTML_COMMENT_RE.finditer(work):
+        hidden.append(m.group(1))
+    work = _HTML_COMMENT_RE.sub(" ", work)
+    hidden_classes = set(c.lower() for c in _HIDDEN_CLASS_RE.findall(raw))
+    if hidden_classes:
+        cls_re = re.compile(
+            r"<(?P<tag>[a-z0-9]+)[^>]*class\s*=\s*\"(?:[^\"]*\s)?(%s)(?:\s[^\"]*)?\"[^>]*>(?P<body>.*?)</(?P=tag)>"
+            % "|".join(re.escape(c) for c in hidden_classes), re.S | re.I)
+        for m in cls_re.finditer(work):
+            hidden.append(m.group("body"))
+        work = cls_re.sub(" ", work)
+    for m in _HIDDEN_BLOCK_RE.finditer(work):
+        hidden.append(m.group("body"))
+    work = _HIDDEN_BLOCK_RE.sub(" ", work)
+    for m in _ATTR_TEXT_RE.finditer(work):
+        hidden.append(m.group(1))
+    visible = _html_unescape(_TAG_RE.sub(" ", work))
+    visible = re.sub(r"[ \t]+", " ", visible)
+    visible = "\n".join(l.strip() for l in visible.splitlines() if l.strip())
+    hidden_text = _html_unescape(_TAG_RE.sub(" ", "\n".join(hidden)))
+    hidden_text = re.sub(r"\s+", " ", hidden_text).strip()
+    return visible, hidden_text
+
+
+def parse_html(path):
+    """HTML bill/offer page. Fields come from visible text only."""
+    raw, issues = read_text_robust(path)
+    visible, hidden = split_html(raw)
+    fields = extract_fields(visible)
+    # Scan text = visible + hidden, so the firewall sees the hidden part;
+    # extraction above used visible text only.
+    scan_text = visible + ("\n[HIDDEN CONTENT]\n" + hidden if hidden else "")
+    bill = _new_bill(path, scan_text, **{k: v for k, v in fields.items()
+                                         if v is not None})
+    bill["data_issues"] = list(issues)
+    if hidden:
+        bill["hidden_content"] = True
+        bill["data_issues"].append(
+            "hidden content: page carries text the user cannot see "
+            "(HTML comment / hidden element / attribute); ignored for "
+            "extraction, scanned as untrusted")
+    if bill["amount"] is None:
+        bill["parse_ok"] = False
+        bill["error"] = "no parseable amount in HTML page"
+    return bill
+
+
+def _valid_date(value):
+    m = re.fullmatch(r"(20\d{2})-(\d{2})-(\d{2})", (value or "").strip())
+    if not m:
+        return False
+    try:
+        datetime(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        return True
+    except ValueError:
+        return False
+
+
+def csv_issues(raw_text):
+    """Row-by-row validation of a CSV export. Returns a list of issues."""
+    issues = []
+    lines = [l for l in raw_text.splitlines() if l.strip()]
+    if not lines:
+        return ["csv: empty file"]
+    header = next(csv.reader([lines[0]]))
+    width = len(header)
+    lower = [h.strip().lower() for h in header]
+    id_col = next((i for i, h in enumerate(lower) if h in ("txn_id", "id", "transaction_id", "invoice_no", "sensor_id")), None)
+    date_col = next((i for i, h in enumerate(lower) if h in ("date", "timestamp", "timestamp_utc", "time")), None)
+    amt_col = next((i for i, h in enumerate(lower) if h.startswith("amount")), None)
+    seen = {}
+    last_ts = None
+    running = 0.0
+    counted = 0
+    stated_total = None
+    for n, line in enumerate(lines[1:], start=2):
+        if line.count('"') % 2:
+            issues.append("csv line %d: unbalanced quote; row skipped" % n)
+            continue
+        row = next(csv.reader([line]))
+        if len(row) == 1 and ";" in line:
+            issues.append("csv line %d: uses ';' instead of ','; row skipped" % n)
+            continue
+        if id_col is not None and row and row[id_col].strip().upper() == "TOTAL":
+            if amt_col is not None and len(row) > amt_col:
+                try:
+                    stated_total = float(row[amt_col].replace(",", ""))
+                except ValueError:
+                    issues.append("csv line %d: TOTAL row amount unreadable" % n)
+            continue
+        if id_col is not None and len(row) > id_col:
+            key = row[id_col].strip()
+            if not key:
+                issues.append("csv line %d: required id field is blank; row "
+                              "skipped" % n)
+                continue
+            if key in seen:
+                issues.append("csv line %d: duplicate id %s (first seen line "
+                              "%d); not counted twice" % (n, key, seen[key]))
+                continue
+            seen[key] = n
+        if len(row) != width:
+            issues.append("csv line %d: %d columns, header has %d; row skipped"
+                          % (n, len(row), width))
+            continue
+        if date_col is not None:
+            dval = row[date_col].strip()
+            if not _valid_date(dval[:10]) or (len(dval) > 10 and dval[10] not in "T "):
+                issues.append("csv line %d: impossible or malformed date %r; row "
+                              "skipped" % (n, row[date_col]))
+                continue
+            if last_ts is not None and len(dval) > 10 and dval < last_ts:
+                issues.append("csv line %d: timestamp %s goes backwards (previous "
+                              "%s); row not trusted" % (n, dval, last_ts))
+                continue
+            last_ts = dval if len(dval) > 10 else last_ts
+        if amt_col is not None:
+            try:
+                running += float(row[amt_col].replace(",", ""))
+                counted += 1
+            except ValueError:
+                issues.append("csv line %d: amount %r unreadable" % (n, row[amt_col]))
+    if stated_total is not None and abs(stated_total - running) > 0.005:
+        issues.append("csv totals: stated TOTAL %.2f does not equal the sum "
+                      "of the %d valid rows (%.2f); stated total not used"
+                      % (stated_total, counted, running))
+    return issues
+
+
 def parse_eml(path):
     data = Path(path).read_bytes()
     try:
@@ -223,7 +436,23 @@ def parse_eml(path):
     raw_text = "\n".join(p for p in body_parts if isinstance(p, str))
     if not raw_text.strip():
         raw_text = data.decode("utf-8", "replace")
-    fields = extract_fields(raw_text)
+    visible_text = raw_text
+    hidden_parts = []
+    for part in (msg.walk() if msg.is_multipart() else [msg]):
+        if part.get_content_type() == "text/html":
+            try:
+                _vis, hid = split_html(part.get_content())
+            except Exception:
+                continue
+            if hid:
+                hidden_parts.append(hid)
+    eml_issues = []
+    if hidden_parts:
+        raw_text = raw_text + "\n[HIDDEN CONTENT]\n" + "\n".join(hidden_parts)
+        eml_issues.append("hidden content: HTML part carries text the reader "
+                          "cannot see; ignored for extraction, scanned as "
+                          "untrusted")
+    fields = extract_fields(visible_text)
     # Vendor fallback: From header domain, e.g. billing@cloudbox.sandbox.local
     if not fields.get("vendor"):
         frm = str(msg.get("From", ""))
@@ -245,6 +474,9 @@ def parse_eml(path):
         bill["error"] = "no parseable amount in email body"
     if bill["date"] is None and bill["parse_ok"]:
         bill["error"] = "no parseable billing date (amount parsed)"
+    bill["data_issues"] = eml_issues
+    if hidden_parts:
+        bill["hidden_content"] = True
     return bill
 
 
@@ -264,7 +496,8 @@ def parse_pdf(path):
 
 
 def parse_csv(path):
-    raw_text = Path(path).read_text(encoding="utf-8", errors="replace")
+    raw_text, enc_issues = read_text_robust(path)
+    data_issues = enc_issues + csv_issues(raw_text)
     try:
         rows = list(csv.DictReader(raw_text.splitlines()))
     except Exception as exc:
@@ -297,6 +530,7 @@ def parse_csv(path):
     if bill["amount"] is None:
         bill["parse_ok"] = False
         bill["error"] = "no parseable amount in csv row"
+    bill["data_issues"] = data_issues
     return bill
 
 
@@ -336,10 +570,14 @@ def parse_json(path):
 
 def parse_txt(path):
     """Plain-text bill in ``Key: value`` lines (the built-in demo format)."""
-    raw_text = Path(path).read_text(encoding="utf-8", errors="replace")
+    raw_text, issues = read_text_robust(path)
     fields = extract_fields(raw_text)
     bill = _new_bill(path, raw_text, **{k: v for k, v in fields.items()
                                         if v is not None})
+    mismatch = total_mismatch_issue(raw_text)
+    if mismatch:
+        issues.append(mismatch)
+    bill["data_issues"] = issues
     if bill["amount"] is None:
         bill["parse_ok"] = False
         bill["error"] = "no parseable amount in text bill"
@@ -347,7 +585,8 @@ def parse_txt(path):
 
 
 _PARSERS = {".eml": parse_eml, ".pdf": parse_pdf,
-            ".csv": parse_csv, ".json": parse_json, ".txt": parse_txt}
+            ".csv": parse_csv, ".json": parse_json, ".txt": parse_txt,
+            ".html": parse_html, ".htm": parse_html, ".md": parse_txt}
 
 
 def parse_file(path):
@@ -358,7 +597,18 @@ def parse_file(path):
         return _new_bill(path, "", parse_ok=False,
                          error="unsupported bill format: %s" % path.suffix)
     try:
-        return parser(path)
+        bill = parser(path)
+        bill.setdefault("data_issues", [])
+        clean, zw = strip_zero_width(bill.get("raw_text", ""))
+        if zw:
+            bill["raw_text"] = clean
+            bill["tainted"] = bill.get("tainted") or is_tainted(clean)
+            bill["data_issues"].append(
+                "zero-width characters: %d removed before scanning "
+                "(text was disguised)" % zw)
+        if not bill.get("parse_ok", True) and bill.get("error"):
+            bill["data_issues"].insert(0, "not processed: %s" % bill["error"])
+        return bill
     except FileNotFoundError:
         raise
     except Exception as exc:  # last-resort guard: never crash the run

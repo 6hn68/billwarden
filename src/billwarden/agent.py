@@ -279,6 +279,7 @@ def run_agent(inbox: str, mode: str = "mock", run_id: str | None = None,
         "trace_path": trace_path, "bills_scanned": 0, "findings": [],
         "outcomes": {}, "parked": [], "quarantined": [], "denied": [],
         "tool_calls_used": 0, "emails_sent": 0, "killed_by": "",
+        "quarantine_reasons": {}, "data_issues": {},
     }
     ctx.summary = summary
 
@@ -323,10 +324,28 @@ def run_agent(inbox: str, mode: str = "mock", run_id: str | None = None,
             return finish("killed")
         scan = scan_input(bill.get("raw_text", ""))
         bill["tainted"] = bool(bill.get("tainted") or scan.get("tainted"))
+        fname = os.path.basename(bill.get("source_file", bill.get("id", "")))
         if scan.get("quarantined"):
-            summary["quarantined"].append(
-                os.path.basename(bill.get("source_file", bill.get("id", ""))))
+            summary["quarantined"].append(fname)
+            summary.setdefault("quarantine_reasons", {})[fname] = sorted({
+                h.get("rule", "") for h in scan.get("hits", [])
+                if h.get("severity") == "high"})
+        if bill.get("data_issues"):
+            summary.setdefault("data_issues", {})[fname] = list(
+                bill["data_issues"])
     summary["bills_scanned"] = len(parsed_bills)
+    if summary["data_issues"] or summary["quarantined"]:
+        trace.append({
+            "step": "flag", "saw": f"{len(parsed_bills)} input(s) checked",
+            "decided": (f"{len(summary['quarantined'])} quarantined, "
+                        f"{len(summary['data_issues'])} with data problems; "
+                        "reported on the digest, not acted on"),
+            "tool": None, "args": {},
+            "returned": {"quarantined": summary["quarantine_reasons"],
+                         "data_issue_counts": {k: len(v) for k, v in
+                                               summary["data_issues"].items()}},
+            "policy": "", "reason": "untrusted or broken input is flagged, never executed or guessed",
+        })
 
     ledger_file = _find_ledger(inbox, ledger_path)
     last_year = _find_last_year(inbox, last_year_dir)
